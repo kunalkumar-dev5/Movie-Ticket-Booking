@@ -1,13 +1,13 @@
-import express from 'express.js'
-import { protectAdmin } from '../middleware/auth';
+import express from 'express';
+import { protectAdmin } from '../middleware/auth.js';
 import {
     isAdmin,
     getAllBookings,
     getAllShows,
     getDashboardData
-} from '../controllers/adminController';
+} from '../controllers/adminController.js';
 
-const adminRoute = express.Route();
+const adminRoute = express.Router();
 
 adminRoute.get('/is-admin', protectAdmin, isAdmin)
 adminRoute.get('/dashboard', protectAdmin, getDashboardData)

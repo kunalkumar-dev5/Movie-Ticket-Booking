@@ -1,5 +1,6 @@
 import Booking from '../models/Booking.js';
 import Show from '../models/Show.js';
+import User from '../models/User.js';
 
 // API to check is user is admin or not
 export const isAdmin = async (req, res) => {
