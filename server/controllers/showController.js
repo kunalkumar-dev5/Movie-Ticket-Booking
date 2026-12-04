@@ -23,8 +23,10 @@ export const addShow = async (req, res) => {
     try {
         const { movieId, showsInput, showPrice } = req.body
 
-        if (!movieId || !showsInput || !showPrice) {
-            return res.json({ success: false, message: 'Missing required fields: movieId, showsInput, or showPrice' });
+
+
+        if (!movieId || !Array.isArray(showsInput) || showPrice === undefined) {
+            return res.status(400).json({ success: false, message: 'movieId, showsInput, and showPrice are required.' });
         }
 
         let movie = await Movie.findById(movieId)
@@ -91,6 +93,52 @@ export const addShow = async (req, res) => {
 
     } catch (error) {
         console.error('Error adding show:', error);
+        res.json({ success: false, message: error.message });
+    }
+}
+
+
+//  API to get all shows from the database
+export const getShows = async (req, res) => {
+    try {
+        const shows = await Show.find({ showDateTime: { $gte: new Date() } }).populate
+            ('movie').sort({ showDateTime: 1 });
+
+        // filter unique shows
+        const uniqueShows = new Set(shows.map(show => show.movie))
+
+        res.json({ success: true, show: Array.from(uniqueShows) })
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message });
+    }
+}
+
+// API to get a single show from thr database
+export const getShow = async (req, res) => {
+    try {
+        const { movieId } = req.params;
+        // Get all upcoming shows for this movie.
+        const shows = await Show.find({
+            movie: movieId,
+            showDateTime: { $gte: new Date() }
+        });
+
+        const movie = await Movie.findById(movieId);
+        const dateTime = {};
+
+        shows.forEach(show => {
+            const date = show.showDateTime.toISOString().split('T')[0];
+            if (!dateTime[date]) {
+                dateTime[date] = [];
+            }
+            dateTime[date].push({ time: show.showDateTime, showId: show._id });
+        });
+
+        res.json({ success: true, movie, dateTime });
+
+    } catch (error) {
+        console.error('Error fetching show:', error);
         res.json({ success: false, message: error.message });
     }
 }

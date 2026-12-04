@@ -89,7 +89,7 @@ const MovieDetails = () => {
     </div>
 
 
-  ) : <Loading/>
+  ) : <Loading />
 }
 
 export default MovieDetails
