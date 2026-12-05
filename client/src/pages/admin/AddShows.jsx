@@ -4,8 +4,12 @@ import { dummyShowsData } from '../../assets/assets';
 import Loading from '../../components/Loading';
 import Title from '../../components/admin/Title';
 import { kConverter } from '../../lib/kConverter';
-
+import { useAppContext } from '../../context/AppContext.jsx';
 const AddShows = () => {
+  
+
+  const { axios, getToken, user } = useAppContext();
+
   const currency = import.meta.env.VITE_CURRENCY
   const [nowPlayingMovies, setNowPlayingMovies] = useState([]);
   const [selectedMovie, setSelectedMovie] = useState(null);
@@ -14,7 +18,17 @@ const AddShows = () => {
   const [showPrice, setShowPrice] = useState('');
 
   const fetchNowPlayingMovies = async () => {
-    setNowPlayingMovies(dummyShowsData)
+    try {
+      const { data } = await axios.get('/api/show/now-playing', {
+        headers: { Authorization: `Bearer ${await getToken()}` }
+      });
+      if (data.success) {
+        setNowPlayingMovies(data.movies);
+      }
+    } catch (error) {
+      console.error('Error fetching now playing movies:', error);
+    }
+
   };
 
   const handleDateTimeAdd = () => {
@@ -120,7 +134,7 @@ const AddShows = () => {
           </div>
         )}
 
-           <button className='bg-primary text-white px-8 py-2 mt-6 rounded hover:bg-primary/90 transition-all cursor-pointer'>Add Show</button>
+        <button className='bg-primary text-white px-8 py-2 mt-6 rounded hover:bg-primary/90 transition-all cursor-pointer'>Add Show</button>
       </div>
     </>
   ) : <Loading />
