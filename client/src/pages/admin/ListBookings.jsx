@@ -1,23 +1,40 @@
-import React, { useEffect, useState } from 'react'
-import { dummyBookingData } from '../../assets/assets'
+import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
 import Loading from '../../components/Loading';
 import Title from '../../components/admin/Title';
 import { dateFormat } from '../../lib/dateFormat'
+import { useAppContext } from '../../context/AppContext.jsx';
 
 const ListBookings = () => {
-  const currency = import.meta.env.VITE_CURRENCY
+  const currency = import.meta.env.VITE_CURRENCY || '$'
 
+  const { axios, getToken, user } = useAppContext();
   const [bookings, setBookings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const getAllBookings = async () => {
-    setBookings(dummyBookingData)
-    setIsLoading(false);
+    try {
+      const { data } = await axios.get("/api/admin/all-bookings", {
+        headers: { Authorization: `Bearer ${await getToken()}` }
+      });
+      if (data.success) {
+        setBookings(data.bookings || []);
+      } else {
+        toast.error(data.message || 'Failed to load bookings');
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error('Error fetching bookings');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
-    getAllBookings();
-  }, []);
+    if (user) {
+      getAllBookings();
+    }
+  }, [user]);
 
   return !isLoading ? (
     <>
@@ -36,12 +53,11 @@ const ListBookings = () => {
 
           <tbody className='text-sm font-light'>
             {bookings.map((item, index) => (
-              <tr key={index} className='border-b border-primary/20 bg-primary/5 even:bg-primary/10'>
-                <td className='p-2 min-w-45 pl-5'>{item.user.name}</td>
-                <td className='p-2'>{item.show.movie.title}</td>
-                <td className='p-2'>{dateFormat(item.show.showDateTime)}</td>
-                <td className='p-2'>{Object.keys(item.bookedSeats).map(seat => item.bookedSeats[seat]).join(' , ')}</td>
-
+              <tr key={item._id || index} className='border-b border-primary/20 bg-primary/5 even:bg-primary/10'>
+                <td className='p-2 min-w-45 pl-5'>{item.user?.name || 'Unknown User'}</td>
+                <td className='p-2'>{item.show?.movie?.title || 'Unknown Movie'}</td>
+                <td className='p-2'>{item.show?.showDateTime ? dateFormat(item.show.showDateTime) : 'N/A'}</td>
+                <td className='p-2'>{Array.isArray(item.bookedSeats) ? item.bookedSeats.join(' , ') : Object.values(item.bookedSeats || {}).join(' , ')}</td>
                 <td>{currency} {item.amount}</td>
               </tr>
             ))}

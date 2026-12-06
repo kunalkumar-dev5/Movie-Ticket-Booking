@@ -1,9 +1,12 @@
 import { StarIcon, Ticket } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import timeFormat from '../lib/timeFormat'
-
+import { useAppContext } from '../context/AppContext'
 const MovieCard = ({ movie }) => {
+
     const navigate = useNavigate()
+    const { image_base_url } = useAppContext()
+
     const rating = Number(movie.vote_average)
     const releaseDate = movie.release_date ? new Date(`${movie.release_date}T00:00:00`) : null
     const releaseYear = releaseDate && !Number.isNaN(releaseDate.getTime())
@@ -25,7 +28,7 @@ const MovieCard = ({ movie }) => {
                 className='relative block w-full overflow-hidden bg-gray-800'
             >
                 <img
-                    src={movie.poster_path || movie.backdrop_path}
+                    src={(movie.poster_path || movie.backdrop_path)?.startsWith('http') ? (movie.poster_path || movie.backdrop_path) : image_base_url + (movie.poster_path || movie.backdrop_path || '')}
                     alt={`${movie.title} poster`}
                     loading='lazy'
                     className='aspect-[2/3] w-full object-cover transition duration-500 ease-out group-hover:scale-105'

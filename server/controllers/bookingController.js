@@ -7,7 +7,7 @@ const checkSeatAvailability = async (showId, selectedSeats) => {
         const showData = await Show.findById(showId)
         if (!showData) return false;
 
-        const occupiedSeats = showDate.occupiedSeats;
+        const occupiedSeats = showData.occupiedSeats;
 
         const isAnySeatTaken = selectedSeats.some(seat => occupiedSeats[seat]);
 

@@ -21,7 +21,7 @@ export const getDashboardData = async (req, res) => {
             activeShows,
             totalUsers
         }
-        res.json({ success: true, data: dashboardData });
+        res.json({ success: true, dashboardData });
 
     } catch (error) {
 
@@ -35,7 +35,7 @@ export const getAllShows = async (req, res) => {
     try {
         const shows = await Show.find({ showDateTime: { $gte: new Date() } }).populate('movie').sort({ showDateTime: 1 });
 
-        res.json({ success: true, data: shows });
+        res.json({ success: true, shows });
 
     } catch (error) {
         console.log(error.message);

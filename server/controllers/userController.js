@@ -5,65 +5,72 @@ import Movie from '../models/Movie.js';
 // API controller function to get user bookings
 export const getUserBookings = async (req, res) => {
     try {
-        const user = req.auth().userId;
+        const user = req.auth()?.userId;
+        if (!user) {
+            return res.status(401).json({ success: false, message: 'Not authorized' });
+        }
 
         const bookings = await Booking.find({ user }).populate({
             path: 'show',
             populate: { path: 'movie' }
         }).sort({ createdAt: -1 });
 
-        res.json({ success: true, data: bookings });
+        res.json({ success: true, bookings });
 
     } catch (error) {
         console.log(error.message);
-        res.json({ success: false, message: error.message })
+        res.json({ success: false, message: error.message });
     }
-}
+};
 
-// API controller function to update Favorite Movie in Cleark User Metadata
-
+// API controller function to update Favorite Movie in Clerk User Metadata
 export const updateFavorite = async (req, res) => {
     try {
         const { movieId } = req.body;
-        const userId = req.auth().userId;
+        const userId = req.auth()?.userId;
+        if (!userId) {
+            return res.status(401).json({ success: false, message: 'Not authorized' });
+        }
 
         const user = await clerkClient.users.getUser(userId);
+        const favorites = user.privateMetadata?.favorites || [];
 
-        if (!user.privateMetadata.favorites) {
-            user.privateMetadata.favorites = [];
-        }
-
-        if (!user.privateMetadata.favorites.includes(movieId)) {
-            user.privateMetadata.favorites.push(movieId);
-        } else {
-            user.privateMetadata.favorites = user.privateMetadata.favorites.filter(item => item !== movieId);
-        }
+        const updatedFavorites = favorites.includes(movieId)
+            ? favorites.filter(item => item !== movieId)
+            : [...favorites, movieId];
 
         await clerkClient.users.updateUserMetadata(userId, {
-            privateMetadata: user.privateMetadata
+            privateMetadata: {
+                ...user.privateMetadata,
+                favorites: updatedFavorites
+            }
         });
         res.json({ success: true, message: 'Favorite movie updated successfully.' });
 
-    }
-    catch (error) {
+    } catch (error) {
         console.log(error.message);
-        res.json({ success: false, message: error.message })
+        res.json({ success: false, message: error.message });
     }
-}
+};
 
-// API controller function to get Favorite Movies from Cleark User Metadata
+// API controller function to get Favorite Movies from Clerk User Metadata
 export const getFavorites = async (req, res) => {
     try {
-        const user = await clerkClient.users.getUser(req.auth().userId);
-        const favorites = user.privateMetadata.favorites;
+        const userId = req.auth()?.userId;
+        if (!userId) {
+            return res.status(401).json({ success: false, message: 'Not authorized' });
+        }
+
+        const user = await clerkClient.users.getUser(userId);
+        const favorites = user.privateMetadata?.favorites || [];
 
         // Getting movies from database
         const movies = await Movie.find({ _id: { $in: favorites } });
 
-        res.json({ success: true, data: movies });
+        res.json({ success: true, movies });
 
     } catch (error) {
         console.log(error.message);
-        res.json({ success: false, message: error.message })
+        res.json({ success: false, message: error.message });
     }
-}
+};
