@@ -1,46 +1,55 @@
-import razorpay from 'razorpay'
-import Booking from '../models/Booking.js'
-import paymentLink from 'razorpay/dist/types/paymentLink';
+import Razorpay from 'razorpay';
+import Booking from '../models/Booking.js';
 
 export const razorpayWebhooks = async (request, response) => {
-    const razorpayInstance = new razorpay(process.env.RAZORPAY_SECRET_KEY);
-    const sig = request.headers['razorpay-signature'];
+    const sig = request.headers['x-razorpay-signature'];
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    if (!sig || !webhookSecret) {
+        return response.status(400).send('Webhook Error: Missing signature or secret');
+    }
+
+    const rawBody = Buffer.isBuffer(request.body)
+        ? request.body.toString('utf8')
+        : JSON.stringify(request.body);
 
     let event;
 
     try {
-        event = razorpayInstance.webhooks.constructEvent(request.body, sig, process.env.RAZORPAY_WEBHOOK_SECRET)
+        const isValid = Razorpay.validateWebhookSignature(rawBody, sig, webhookSecret);
+        if (!isValid) {
+            return response.status(400).send('Webhook Error: Invalid signature');
+        }
+        event = JSON.parse(rawBody);
     } catch (error) {
         return response.status(400).send(`Webhook Error: ${error.message}`);
     }
 
     try {
-        switch (event.type) {
-            case "payment_intent.succeeded": {
-                const paymentIntent = event.data.object;
-                const sessionList = await razorpayInstance.checkout.sessions.list({
-                    payment_intent: paymentIntent.id
-                })
+        switch (event.event) {
+            case 'payment_link.paid':
+            case 'payment.captured': {
+                const bookingId =
+                    event.payload?.payment_link?.entity?.notes?.bookingId ||
+                    event.payload?.payment?.entity?.notes?.bookingId;
 
-                const session = sessionList.data[0];
-                const { bookingId } = session.metadata;
-
-                await Booking.findByIdAndUpdate(bookingId, {
-                    isPaid: true,
-                    paymentLink: ''
-                })
-
+                if (bookingId) {
+                    await Booking.findByIdAndUpdate(bookingId, {
+                        isPaid: true,
+                        paymentLink: ''
+                    });
+                }
                 break;
             }
 
             default:
-                console.log('Unhandled event type:', event.type)
+                console.log('Unhandled event type:', event.event);
                 break;
         }
-        response.json
-            ({ received: true })
+
+        response.json({ received: true });
     } catch (error) {
-        console.error("Webhook processing error:", error);
+        console.error('Webhook processing error:', error);
         response.status(500).send('Internal Server Error');
     }
-}
+};
