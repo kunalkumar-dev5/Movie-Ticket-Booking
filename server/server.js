@@ -9,11 +9,17 @@ import showRouter from "./routes/showRouter.js";
 import bookingRouter from "./routes/bookingRoutes.js";
 import adminRoute from "./routes/adminRoutes.js";
 import userRouter from "./routes/userRoutes.js";
+import Razorpay from "razorpay";
+import { Webhook } from "svix";
+import { razorpayWebhooks } from "./controllers/razorpayWebhooks.js";
 
 const app = express();
 const port = 3000;
 
 await connectDB()
+
+//   Razorpay Webhook Route
+app.use('api/razorpay', express.raw({ type: 'application/json' }), razorpayWebhooks)
 
 // Middleware
 app.use(express.json())
