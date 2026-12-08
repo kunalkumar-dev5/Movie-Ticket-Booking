@@ -19,6 +19,8 @@ const SeatLayout = () => {
     const [loading, setLoading] = useState(true)
     const [occupiedSeats, setOccupiedSeats] = useState([])
 
+    const [isBooking, setIsBooking] = useState(false)
+
     const { axios, getToken, user } = useAppContext()
     const navigate = useNavigate()
 
@@ -82,11 +84,13 @@ const SeatLayout = () => {
     }
 
     const bookTickets = async () => {
+        if (isBooking) return;
         try {
             if (!user) return toast.error("Please login to proceed")
 
             if (!selectedTime || !selectedSeats.length) return toast.error("Please select time and seats first")
 
+            setIsBooking(true)
             const { data } = await axios.post('/api/booking/create', {
                 showId: selectedTime.showId,
                 selectedSeats
@@ -96,14 +100,16 @@ const SeatLayout = () => {
                 }
             });
 
-            if (data.success) {
-               window.location.href= data.url;
-
+            if (data.success && (data.url || data.message)) {
+                window.location.href = data.url || data.message;
             } else {
                 toast.error(data.message || "Failed to book tickets")
             }
         } catch (error) {
             console.log(error)
+            toast.error(error.response?.data?.message || error.message || "Failed to book tickets")
+        } finally {
+            setIsBooking(false)
         }
     }
 
@@ -165,9 +171,9 @@ const SeatLayout = () => {
                     </div>
                 </div>
 
-                <button onClick={bookTickets} className="flex items-center gap-1 mt-20 px-10 py-3 text-sm bg-primary
-                hover:bg-primary-dull transition rounded-full font-medium cursor-pointer active:scale-95">
-                    Proceed to Checkout
+                <button type="button" disabled={isBooking} onClick={bookTickets} className="flex items-center gap-1 mt-20 px-10 py-3 text-sm bg-primary
+                hover:bg-primary-dull transition rounded-full font-medium cursor-pointer active:scale-95 disabled:opacity-60">
+                    {isBooking ? 'Processing...' : 'Proceed to Checkout'}
                     <ArrowRightIcon strokeWidth={3} className="w-4 h-4" />
                 </button>
             </div>
