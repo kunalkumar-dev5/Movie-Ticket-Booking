@@ -1,5 +1,6 @@
 import Razorpay from 'razorpay';
 import Booking from '../models/Booking.js';
+import { inngest } from '../inngest/index.js';
 
 export const razorpayWebhooks = async (request, response) => {
     const sig = request.headers['x-razorpay-signature'];
@@ -34,11 +35,20 @@ export const razorpayWebhooks = async (request, response) => {
                     event.payload?.payment?.entity?.notes?.bookingId;
 
                 if (bookingId) {
-                    await Booking.findByIdAndUpdate(bookingId, {
-                        isPaid: true,
-                        paymentLink: ''
-                    });
+                    const updatedBooking = await Booking.findOneAndUpdate(
+                        { _id: bookingId, isPaid: false },
+                        { isPaid: true, paymentLink: '' }
+                    );
+
+                    // Send Confirmation Email only once when transitioning to paid
+                    if (updatedBooking) {
+                        await inngest.send({
+                            name: 'app/show.booked',
+                            data: { bookingId }
+                        });
+                    }
                 }
+
                 break;
             }
 
