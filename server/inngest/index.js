@@ -113,10 +113,84 @@ const sendBookingConfirmationEmail = inngest.createFunction(
     }
 );
 
+// Inngest Function to send reminders
+const sendShowReminders = inngest.createFunction(
+    { id: 'send-show-reminders', triggers: { cron: "0 */8 * * *" } }, // Every 8 hours
+    async ({ step }) => {
+        const now = new Date();
+        const in8Hours = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+
+        // Prepare Reminder Tasks
+        const reminderTasks = await step.run("prepare-reminder-tasks", async () => {
+            const shows = await Show.find({
+                showDateTime: { $gte: now, $lte: in8Hours },
+            }).populate('movie');
+
+            const tasks = [];
+
+            for (const show of shows) {
+                if (!show.movie || !show.occupiedSeats) continue;
+
+                const userIds = [...new Set(Object.values(show.occupiedSeats))];
+                if (userIds.length === 0) continue;
+
+                const users = await User.find({ _id: { $in: userIds } }).select("name email");
+
+                for (const user of users) {
+                    if (!user.email) continue;
+                    tasks.push({
+                        userEmail: user.email,
+                        userName: user.name || 'User',
+                        movieTitle: show.movie.title,
+                        showDateTime: show.showDateTime,
+                    });
+                }
+            }
+            return tasks;
+        });
+
+        if (reminderTasks.length === 0) {
+            return { sent: 0, message: "No reminders to send." };
+        }
+
+        // Send reminder emails
+        const results = await step.run('send-all-reminders', async () => {
+            return await Promise.allSettled(
+                reminderTasks.map(task => sendEmail({
+                    to: task.userEmail,
+                    subject: `Reminder: Your movie "${task.movieTitle}" starts soon!`,
+                    body: `<div style="font-family: Arial, sans-serif; padding:20px;">
+                        <h2>Hello ${task.userName},</h2>
+                        <p>This is a quick reminder that your movie:</p>
+                        <h3 style='color:#F84565;'>"${task.movieTitle}"</h3>
+                        <p>
+                            is scheduled for <strong>${new Date(task.showDateTime).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' })}</strong> at
+                            <strong>${new Date(task.showDateTime).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</strong>.
+                        </p>
+                        <p>It starts within the next <strong>8 Hours</strong> — make sure you're ready!</p>
+                        <br />
+                        <p>Enjoy the show!<br />QuickShow Team</p>
+                    </div>`
+                }))
+            );
+        });
+
+        const sent = results.filter(r => r.status === "fulfilled").length;
+        const failed = results.length - sent;
+
+        return {
+            sent,
+            failed,
+            message: `Sent ${sent} reminder(s), ${failed} failed.`
+        };
+    }
+);
+
 export const functions = [
     syncUserCreation,
     syncUserDeletion,
     syncUserUpdation,
     releaseSeatsAndDeleteBooking,
-    sendBookingConfirmationEmail
+    sendBookingConfirmationEmail,
+    sendShowReminders
 ];
