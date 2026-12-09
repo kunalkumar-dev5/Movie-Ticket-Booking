@@ -7,6 +7,7 @@ import isoTimeFormat from "../lib/isoTimeFormat"
 import BlurCircle from "../components/BlurCircle"
 import toast from "react-hot-toast"
 import { useAppContext } from "../context/AppContext"
+import { useClerk } from "@clerk/react"
 
 const SeatLayout = () => {
 
@@ -23,6 +24,7 @@ const SeatLayout = () => {
 
     const { axios, getToken, user } = useAppContext()
     const navigate = useNavigate()
+    const { openSignIn } = useClerk()
 
     const getShow = async () => {
         try {
@@ -91,23 +93,35 @@ const SeatLayout = () => {
             if (!selectedTime || !selectedSeats.length) return toast.error("Please select time and seats first")
 
             setIsBooking(true)
+            const token = await getToken()
+            if (!token) {
+                toast.error("Your session has expired. Please sign in again.")
+                openSignIn()
+                return
+            }
+
             const { data } = await axios.post('/api/booking/create', {
                 showId: selectedTime.showId,
                 selectedSeats
             }, {
                 headers: {
-                    Authorization: `Bearer ${await getToken()}`
+                    Authorization: `Bearer ${token}`
                 }
             });
 
-            if (data.success && (data.url || data.message)) {
-                window.location.href = data.url || data.message;
+            if (data.success && data.url) {
+                window.location.assign(data.url);
             } else {
                 toast.error(data.message || "Failed to book tickets")
             }
         } catch (error) {
             console.log(error)
-            toast.error(error.response?.data?.message || error.message || "Failed to book tickets")
+            if (error.response?.status === 401) {
+                toast.error("Your session has expired. Please sign in again.")
+                openSignIn()
+            } else {
+                toast.error(error.response?.data?.message || error.message || "Failed to book tickets")
+            }
         } finally {
             setIsBooking(false)
         }
