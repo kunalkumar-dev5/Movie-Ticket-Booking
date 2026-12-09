@@ -7,7 +7,6 @@ import isoTimeFormat from "../lib/isoTimeFormat"
 import BlurCircle from "../components/BlurCircle"
 import toast from "react-hot-toast"
 import { useAppContext } from "../context/AppContext"
-import { useClerk } from "@clerk/react"
 
 const SeatLayout = () => {
 
@@ -24,7 +23,6 @@ const SeatLayout = () => {
 
     const { axios, getToken, user } = useAppContext()
     const navigate = useNavigate()
-    const { openSignIn } = useClerk()
 
     const getShow = async () => {
         try {
@@ -93,10 +91,9 @@ const SeatLayout = () => {
             if (!selectedTime || !selectedSeats.length) return toast.error("Please select time and seats first")
 
             setIsBooking(true)
-            const token = await getToken()
+            const token = await getToken({ skipCache: true })
             if (!token) {
-                toast.error("Your session has expired. Please sign in again.")
-                openSignIn()
+                toast.error("Could not retrieve your sign-in token. Please sign out and sign in again.")
                 return
             }
 
@@ -117,8 +114,7 @@ const SeatLayout = () => {
         } catch (error) {
             console.log(error)
             if (error.response?.status === 401) {
-                toast.error("Your session has expired. Please sign in again.")
-                openSignIn()
+                toast.error(error.response?.data?.message || "The booking server could not verify your sign-in.")
             } else {
                 toast.error(error.response?.data?.message || error.message || "Failed to book tickets")
             }
