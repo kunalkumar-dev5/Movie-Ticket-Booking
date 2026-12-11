@@ -91,10 +91,14 @@ export const addShow = async (req, res) => {
         }
 
         // Trigger Inngest event
-        await inngest.send({
-            name: 'app/show.added',
-            data: { movieTitle: movie.title }
-        })
+        try {
+            await inngest.send({
+                name: 'app/show.added',
+                data: { movieTitle: movie.title }
+            })
+        } catch (inngestError) {
+            console.error('Inngest show.added send error:', inngestError?.message || inngestError);
+        }
 
         res.json({ success: true, message: 'Show Added successfully.' })
 

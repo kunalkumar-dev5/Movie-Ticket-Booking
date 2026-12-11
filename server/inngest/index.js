@@ -1,4 +1,5 @@
 import { Inngest } from "inngest";
+import { clerkClient } from "@clerk/express";
 import User from "../models/User.js";
 import Booking from '../models/Booking.js';
 import Show from "../models/Show.js";
@@ -78,15 +79,44 @@ const releaseSeatsAndDeleteBooking = inngest.createFunction(
 const sendBookingConfirmationEmail = inngest.createFunction(
     { id: 'send-booking-confirmation-email', triggers: { event: 'app/show.booked' } },
     async ({ event, step }) => {
-        await step.run('send-booking-email', async () => {
+        return await step.run('send-booking-email', async () => {
             const { bookingId } = event.data;
+
+            const rawBooking = await Booking.findById(bookingId).lean();
+            if (!rawBooking) {
+                return { sent: false, reason: `Booking ${bookingId} not found` };
+            }
 
             const booking = await Booking.findById(bookingId).populate({
                 path: 'show',
                 populate: { path: 'movie', model: 'Movie' }
             }).populate('user');
 
-            if (!booking || !booking.user?.email || !booking.show?.movie) return;
+            if (!booking?.show?.movie) {
+                return { sent: false, reason: 'Show or movie missing on booking' };
+            }
+
+            let recipientEmail = booking.user?.email;
+            let recipientName = booking.user?.name;
+
+            // Fallback to Clerk if user wasn't synced to MongoDB User collection yet
+            if (!recipientEmail && rawBooking.user) {
+                const clerkUser = await clerkClient.users.getUser(rawBooking.user);
+                recipientEmail = clerkUser.emailAddresses?.[0]?.emailAddress || '';
+                recipientName = [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ').trim() || 'User';
+
+                if (recipientEmail) {
+                    await User.findByIdAndUpdate(
+                        rawBooking.user,
+                        { _id: rawBooking.user, email: recipientEmail, name: recipientName, image: clerkUser.imageUrl || '' },
+                        { upsert: true }
+                    );
+                }
+            }
+
+            if (!recipientEmail) {
+                return { sent: false, reason: `No email found for user ${rawBooking.user}` };
+            }
 
             const showDate = new Date(booking.show.showDateTime).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata' });
             const showTime = new Date(booking.show.showDateTime).toLocaleTimeString('en-US', {
@@ -95,11 +125,11 @@ const sendBookingConfirmationEmail = inngest.createFunction(
                 minute: '2-digit'
             });
 
-            await sendEmail({
-                to: booking.user.email,
+            const emailInfo = await sendEmail({
+                to: recipientEmail,
                 subject: `Payment Confirmation: "${booking.show.movie.title}" booked!`,
                 body: `<div style="font-family: arial, sans-serif; line-height: 1.5;">
-                    <h2>Hi ${booking.user.name},</h2>
+                    <h2>Hi ${recipientName || 'User'},</h2>
                     <p>Your booking for <strong style="color:#F84565;">"${booking.show.movie.title}"</strong> is confirmed.</p>
                     <p>
                         <strong>Date:</strong> ${showDate}<br/>
@@ -109,6 +139,13 @@ const sendBookingConfirmationEmail = inngest.createFunction(
                     <p>Thanks for booking with us!<br/>- QuickShow Team</p>
                 </div>`
             });
+
+            return {
+                sent: true,
+                to: recipientEmail,
+                messageId: emailInfo?.messageId,
+                accepted: emailInfo?.accepted
+            };
         });
     }
 );
@@ -187,36 +224,43 @@ const sendShowReminders = inngest.createFunction(
 );
 
 // Inngest Function to send notifications when a new show is added
-
 const sendNewShowNotifications = inngest.createFunction(
     { id: "send-new-show-notifications", triggers: { event: 'app/show.added' } },
-    async ({ event }) => {
+    async ({ event, step }) => {
         const { movieTitle } = event.data;
 
-        const users = await User.find({})
-        for (const user of users) {
-            const userEmail = user.email;
-            const userName = user.name;
+        const results = await step.run('send-new-show-emails', async () => {
+            const users = await User.find({}).select('name email');
+            const recipients = users.filter(user => user.email);
 
-            const subject = `New Show Added: ${movieTitle}`;
-            const body = `<dev style='font-family:Arial, sans-serif; padding:20px;'>
-            <h2>Hi ${userName},</h2>
-            <p>We've just added a new show to our library:<p/>
-            <h3> style='color: #F84565;'>"${movieTitle}"</h3?
-            <p>Visit our website</p>
-            <br/>
-            <p>Thanks,<br/>QuickShow Team</p>
-            </div>
-            `
-            await sendEmail({
-                to: userEmail,
-                subject,
-                body,
-            })
-        }
-        return {message:"Notification send."}
+            if (recipients.length === 0) return [];
+
+            return await Promise.allSettled(
+                recipients.map(user => {
+                    const userName = user.name || 'User';
+                    const subject = `New Show Added: ${movieTitle}`;
+                    const body = `<div style="font-family: Arial, sans-serif; padding: 20px;">
+                        <h2>Hi ${userName},</h2>
+                        <p>We've just added a new show to our library:</p>
+                        <h3 style="color: #F84565;">"${movieTitle}"</h3>
+                        <p>Visit our website</p>
+                        <br/>
+                        <p>Thanks,<br/>QuickShow Team</p>
+                    </div>`;
+
+                    return sendEmail({
+                        to: user.email,
+                        subject,
+                        body,
+                    });
+                })
+            );
+        });
+
+        const sent = results.filter(r => r.status === 'fulfilled').length;
+        return { message: `Notifications processed: ${sent}/${results.length} sent.` };
     }
-)
+);
 
 export const functions = [
     syncUserCreation,
