@@ -2,6 +2,10 @@
 
 A full-stack MERN cinema ticket booking web application featuring live TMDB movie catalogs, interactive real-time seat selection, Clerk role-based authentication & Admin Dashboard, Razorpay Payment Link checkout with HMAC-SHA256 webhook verification, and event-driven background jobs & email automation powered by Inngest and Nodemailer.
 
+## Live Demo
+
+[https://movie-ticket-booking-oqa8.vercel.app/](https://movie-ticket-booking-oqa8.vercel.app/)
+
 ---
 
 ## Features
@@ -155,4 +159,7 @@ npm run dev
 
 ---
 
+## Author
+
+- **GitHub:** [kunalkumar-dev5](https://github.com/kunalkumar-dev5)
 
